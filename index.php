@@ -1,148 +1,128 @@
 <?php
-	$title="DevOps Lab Terminal";
-	$subtitle="Web Application";
-	//Set default timezone
-	date_default_timezone_set('Asia/Karachi');
-	//Siteroot
-	define ('siteroot','http://127.0.0.1/');
-	//Database settings
-	define('servername', '127.0.0.1:3307');
-	define('username', 'root');
-	define('password', 'root');
-	define('dbname', 'devopsterminal');
-	// Create connection
-	global $conn;
-	$conn = new mysqli(servername, username, password, dbname);
-	// Check connection
-	if ($conn->connect_error) {
-	die("Connection to Database failed");
-	}
-	else{
-	//connection successful
-	}
-	session_start();
-	require_once("includes/header.php");
-	$loginstatus = '';
-	//Check if form is submitted by POST
-	if ($_SERVER['REQUEST_METHOD'] == 'POST') {
-		if(isset($_POST["email"]) && isset($_POST["password"])){
-			$loginEmail =  filter_input(INPUT_POST, "email",FILTER_SANITIZE_SPECIAL_CHARS);
-			$loginPass = filter_input(INPUT_POST, "password",FILTER_SANITIZE_SPECIAL_CHARS);
-			$sql = "SELECT user_id, user_type, user_isactive FROM theusers where user_email = ? and user_password = ?";
-			$stmt = $conn->prepare($sql);
-			// Check if sql statement has been prepared successfully
-			if ($stmt == FALSE){
-				$loginstatus = 'S';
-			}
-			else{			
-				$stmt->bind_param("ss", $loginEmail, $loginPass);
-				$stmt->execute();
-				$result = $stmt->get_result();
-				if ($result->num_rows == 0){
-					$loginstatus='L';
-				}	
-				elseif($result->num_rows == 1) {
-					$row = $result->fetch_assoc();
-					//Check if account is active
-					if ($row['user_isactive'] != 1){
-						$loginstatus='D';
-					}
-					else{
-						$_SESSION["userId"]=$row["user_id"];
-						$_SESSION["userEmail"]=$loginEmail;
-						header('Location: '.'home.php');
-					}
-				}
-			}
-		}
-		$conn->close();
-	}
+date_default_timezone_set('Asia/Karachi');
+
+session_start();
+
+$title = "DevOps Lab Terminal";
+$subtitle = "Login";
+
+$dbHost = getenv('DB_HOST') ?: '127.0.0.1';
+$dbPort = (int)(getenv('DB_PORT') ?: 3306);
+$dbUser = getenv('DB_USER') ?: 'root';
+$dbPass = getenv('DB_PASSWORD') ?: 'root';
+$dbName = getenv('DB_NAME') ?: 'devopsterminal';
+
+mysqli_report(MYSQLI_REPORT_OFF);
+
+$conn = new mysqli($dbHost, $dbUser, $dbPass, $dbName, $dbPort);
+
+if ($conn->connect_error) {
+    die("Database connection failed. Please try again later.");
+}
+
+$conn->set_charset("utf8mb4");
+
+$loginError = '';
+$email = '';
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $email = trim($_POST['email'] ?? '');
+    $password = $_POST['password'] ?? '';
+
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL) || $password === '') {
+        $loginError = "Please enter a valid email and password.";
+    } else {
+        $sql = "SELECT user_id, user_email, user_isactive
+                FROM theusers
+                WHERE user_email = ? AND user_password = ?";
+
+        $stmt = $conn->prepare($sql);
+
+        if ($stmt) {
+            $stmt->bind_param("ss", $email, $password);
+            $stmt->execute();
+            $result = $stmt->get_result();
+
+            if ($result && $result->num_rows === 1) {
+                $user = $result->fetch_assoc();
+
+                if ((int)$user['user_isactive'] === 1) {
+                    session_regenerate_id(true);
+                    $_SESSION['userId'] = $user['user_id'];
+                    $_SESSION['userEmail'] = $user['user_email'];
+
+                    $stmt->close();
+                    $conn->close();
+
+                    header('Location: home.php');
+                    exit;
+                } else {
+                    $loginError = "Your account is inactive.";
+                }
+            } else {
+                $loginError = "Incorrect email or password. Please try again.";
+            }
+
+            $stmt->close();
+        } else {
+            $loginError = "Unable to process your request.";
+        }
+    }
+}
+
+$conn->close();
 ?>
-	</head>
 
-	<!-- end::Head -->
+<?php require_once("includes/header.php"); ?>
 
-	<!-- begin::Body -->
-	<body class="m--skin- m-header--fixed m-header--fixed-mobile m-aside-left--enabled m-aside-left--skin-dark m-aside-left--fixed m-aside-left--offcanvas m-footer--push m-aside--offcanvas-default">
+<body>
+    <main class="login-page">
+        <section class="login-card">
+            <img class="logo" src="assets/img/logo.png" alt="Application logo">
 
-		<!-- begin:: Page -->
-		<div class="m-grid m-grid--hor m-grid--root m-page">
-			<div class="m-grid__item m-grid__item--fluid m-grid m-grid--ver-desktop m-grid--desktop m-grid--tablet-and-mobile m-grid--hor-tablet-and-mobile m-login m-login--1 m-login--signin" id="m_login">
-				<div class="m-grid__item m-grid__item--order-tablet-and-mobile-1 m-login__aside">
-					<div class="m-stack m-stack--hor m-stack--desktop">
-						<div class="m-stack__item m-stack__item--fluid">
-							<div class="m-login__wrapper">
-								<div class="m-login__logo">
-									<a href="#">
-										<img src="assets/img/logo.png">
-									</a>
-								</div>
-								<div class="m-login__signin">
-									<div class="m-login__head">
-										<h3 class="m-login__title">Sign In</h3>
-									</div>
-									<form class="m-login__form m-form" action="index.php" method = "post">
-										<div class="form-group m-form__group">
-											<input class="form-control m-input" type="text" placeholder="Email" name="email" autocomplete="off" value = <?php if(isset($loginEmail)) echo $loginEmail; ?> >
-										</div>
-										<div class="form-group m-form__group">
-											<input class="form-control m-input m-login__form-input--last" type="password" placeholder="Password" name="password">
-										</div>
-										<div class="m-login__form-action">
-											<button type= "submit" id="m_login_signin_submit" class="btn btn-focus m-btn m-btn--pill m-btn--custom m-btn--air m-login__btn m-login__btn--primary">Sign In</button>
-										</div>
-									</form>
-								</div>
-							</div>
-						</div>
-					</div>
-				</div>
-				<div class="m-grid__item m-grid__item--fluid m-grid m-grid--center m-grid--hor m-grid__item--order-tablet-and-mobile-2	m-login__content m-grid-item--center" style="background-image: url(assets/app/media/img/bg/bg-4.jpg)">
-					<div class="m-grid__item">
-						<h3 class="m-login__welcome">DevOps Terminal Exam</h3>
-						<p class="m-login__msg">
-							Deparment of Computer Science<br>Comsats University, Islamabad
-						</p>
-					</div>
-				</div>
-			</div>
-		</div>
+            <h1>Welcome Back</h1>
+            <p class="subtitle">DevOps Terminal Exam</p>
 
-		<!-- end:: Page -->
+            <?php if ($loginError !== ''): ?>
+                <div class="alert" role="alert">
+                    <?php echo htmlspecialchars($loginError); ?>
+                </div>
+            <?php endif; ?>
 
-		<!--begin::Base Scripts -->
-		<script src="assets/js/vendors.bundle.js" type="text/javascript"></script>
-		<script src="assets/js/scripts.bundle.js" type="text/javascript"></script>
+            <form action="index.php" method="POST">
+                <div class="form-group">
+                    <label for="email">Email Address</label>
+                    <input
+                        type="email"
+                        id="email"
+                        name="email"
+                        placeholder="Enter your email"
+                        value="<?php echo htmlspecialchars($email); ?>"
+                        required
+                    >
+                </div>
 
-		<!--end::Base Scripts -->
+                <div class="form-group">
+                    <label for="password">Password</label>
+                    <input
+                        type="password"
+                        id="password"
+                        name="password"
+                        placeholder="Enter your password"
+                        required
+                    >
+                </div>
 
-		<!--begin::Page Snippets -->
-		<script src="assets/js/login.js" type="text/javascript"></script>
-		
-		<?php
-			// E: Error occured while sending password reset email. L: login error, S: system error during preparing statement, D: account deactivated, C: captcha failed, P: password reset link sent successfully
-			if(isset($loginstatus)){
-				switch ($loginstatus) {
-					case 'L':
-						echo "<script>$('<div class=\"m-alert m-alert--outline alert alert-danger alert-dismissible\" role=\"alert\">\t\t\t<button type=\"button\" class=\"close\" data-dismiss=\"alert\" aria-label=\"Close\"></button>\t\t\t<span>Incorrect email or password. Please try again.</span>\t\t</div>').prependTo($(\".m-login__form\"));</script>";
-						break;
-					case 'S':
-						echo "<script>$('<div class=\"m-alert m-alert--outline alert alert-danger alert-dismissible\" role=\"alert\">\t\t\t<button type=\"button\" class=\"close\" data-dismiss=\"alert\" aria-label=\"Close\"></button>\t\t\t<span>System error occured. Please try later.</span>\t\t</div>').prependTo($(\".m-login__form\"));</script>";
-						break;
-					case 'D':
-						echo "<script>$('<div class=\"m-alert m-alert--outline alert alert-danger alert-dismissible\" role=\"alert\">\t\t\t<button type=\"button\" class=\"close\" data-dismiss=\"alert\" aria-label=\"Close\"></button>\t\t\t<span>Your account has been deactiviated. Please contact your the administrator.</span>\t\t</div>').prependTo($(\".m-login__form\"));</script>";
-						break;
-					case 'U':
-						echo "<script>$('<div class=\"m-alert m-alert--outline alert alert-danger alert-dismissible\" role=\"alert\">\t\t\t<button type=\"button\" class=\"close\" data-dismiss=\"alert\" aria-label=\"Close\"></button>\t\t\t<span>No registerd user, associated with this email address, found.</span>\t\t</div>').prependTo($(\".m-login__form\"));</script>";
-						break;
-				}
-				$loginstatus = "";
-				$loginEmail = "";
-			}
-		?>
+                <button type="submit" id="m_login_signin_submit" class="login-button">
+                    Sign In
+                </button>
+            </form>
 
-		<!--end::Page Snippets -->
-	</body>
-
-	<!-- end::Body -->
+            <p class="subtitle" style="margin: 24px 0 0;">
+                Department of Computer Science<br>
+                COMSATS University Islamabad
+            </p>
+        </section>
+    </main>
+</body>
 </html>
